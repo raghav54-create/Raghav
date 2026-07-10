@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PriceCheck — Scan for MRP</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+  :root{
+    --paper:#F2EEE4;
+    --paper-dim:#E6E0D2;
+    --ink:#1C1A16;
+    --ink-soft:#4A453B;
+    --line:#C9C2AE;
+    --stamp-red:#B5292E;
+    --gold:#A9803E;
+    --ok-green:#3C6E47;
+    --radius:2px;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:
+      linear-gradient(180deg, var(--paper) 0%, var(--paper-dim) 100%);
+    color:var(--ink);
+    font-family:'IBM Plex Mono', monospace;
+    min-height:100vh;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    padding:0 0 60px;
+  }
+
+  /* ---------- Header ---------- */
+  header{
+    width:100%;
+    padding:28px 20px 18px;
+    text-align:center;
+    border-bottom:2px solid var(--ink);
+    background:
+      repeating-linear-gradient(90deg, var(--ink) 0 2px, transparent 2px 6px) top/100% 6px no-repeat,
+      transparent;
+  }
+  header .eyebrow{
+    letter-spacing:.28em;
+    font-size:11px;
+    text-transform:uppercase;
+    color:var(--ink-soft);
+    margin-top:8px;
+  }
+  h1{
+    font-family:'Oswald', sans-serif;
+    font-weight:700;
+    font-size:clamp(28px, 6vw, 44px);
+    letter-spacing:.02em;
+    margin:6px 0 4px;
+    text-transform:uppercase;
+  }
+  h1 span{ color:var(--stamp-red); }
+  header p.sub{
+    font-size:13px;
+    color:var(--ink-soft);
+    max-width:520px;
+    margin:6px auto 0;
+    line-height:1.5;
+  }
+
+  /* ---------- Main layout ---------- */
+  main{
+    width:100%;
+    max-width:520px;
+    padding:28px 18px 0;
+    display:flex;
+    flex-direction:column;
+    gap:22px;
+  }
+
+  .panel{
+    background:var(--paper);
+    border:1.5px solid var(--ink);
+    border-radius:var(--radius);
+    position:relative;
+  }
+  .panel::before{ /* torn-tag notch */
+    content:"";
+    position:absolute;
+    top:-1.5px; left:24px;
+    width:14px; height:14px;
+    background:radial-gradient(circle at center, transparent 5px, var(--paper) 5.5px);
+    border:1.5px solid var(--ink);
+    border-radius:50%;
+    transform:translateY(-50%);
+  }
+
+  /* ---------- Scanner ---------- */
+  .scan-panel{ padding:20px 18px 22px; }
+  .scan-label{
+    display:flex; justify-content:space-between; align-items:center;
+    font-size:11px; letter-spacing:.18em; text-transform:uppercase;
+    color:var(--ink-soft); margin-bottom:12px;
+  }
+  .dot{ width:8px;height:8px;border-radius:50%; background:var(--line); display:inline-block; margin-right:6px;}
+  .dot.live{ background:var(--stamp-red); box-shadow:0 0 0 3px rgba(181,41,46,.18); animation:pulse 1.4s infinite; }
+  @keyframes pulse{ 0%,100%{opacity:1;} 50%{opacity:.4;} }
+
+  #reader{
+    width:100%;
+    border:1.5px dashed var(--line);
+    border-radius:var(--radius);
+    overflow:hidden;
+    min-height:220px;
+    background:var(--ink);
+  }
+  #reader video, #reader canvas{ border-radius:var(--radius); }
+
+  .scan-actions{
+    display:flex; gap:10px; margin-top:14px; flex-wrap:wrap;
+  }
+  button{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:13px; font-weight:600;
+    letter-spacing:.04em;
+    padding:11px 16px;
+    border-radius:var(--radius);
+    border:1.5px solid var(--ink);
+    background:var(--ink);
+    color:var(--paper);
+    cursor:pointer;
+    transition:transform .12s ease, background .12s ease;
+  }
+  button:hover{ transform:translateY(-1px); }
+  button:active{ transform:translateY(0); }
+  button.secondary{
+    background:transparent;
+    color:var(--ink);
+  }
+  button:disabled{ opacity:.45; cursor:not-allowed; transform:none; }
+
+  .manual-row{
+    display:flex; gap:8px; margin-top:16px;
+  }
+  .manual-row input{
+    flex:1;
+    font-family:'IBM Plex Mono', monospace;
+    font-size:13px;
+    padding:11px 12px;
+    border:1.5px solid var(--line);
+    border-radius:var(--radius);
+    background:#fff;
+    color:var(--ink);
+  }
+  .manual-row input:focus{ outline:none; border-color:var(--ink); }
+  .hint{ font-size:11px; color:var(--ink-soft); margin-top:8px; line-height:1.5; }
+
+  /* ---------- Result stamp card ---------- */
+  .result-panel{
+    padding:24px 20px 26px;
+    min-height:150px;
+    display:flex; flex-direction:column; justify-content:center;
+    align-items:center;
+    text-align:center;
+  }
+  .result-empty{ color:var(--ink-soft); font-size:13px; line-height:1.6; }
+  .result-empty b{ color:var(--ink); }
+
+  .result-content{ display:none; width:100%; }
+  .result-content.show{ display:block; animation:stampIn .32s cubic-bezier(.2,.9,.3,1.2); }
+  @keyframes stampIn{
+    0%{ opacity:0; transform:scale(1.5) rotate(-8deg); }
+    60%{ opacity:1; }
+    100%{ opacity:1; transform:scale(1) rotate(-2deg); }
+  }
+
+  .product-name{
+    font-family:'Oswald', sans-serif;
+    font-size:20px; text-transform:uppercase;
+    letter-spacing:.03em;
+    margin-bottom:4px;
+  }
+  .product-code{ font-size:11px; color:var(--ink-soft); letter-spacing:.1em; margin-bottom:16px; }
+
+  .mrp-stamp{
+    display:inline-block;
+    border:3px solid var(--stamp-red);
+    color:var(--stamp-red);
+    padding:10px 22px;
+    border-radius:6px;
+    transform:rotate(-2deg);
+    font-family:'Oswald', sans-serif;
+  }
+  .mrp-stamp .label{ font-size:11px; letter-spacing:.3em; display:block; }
+  .mrp-stamp .amount{ font-size:34px; font-weight:700; line-height:1.15; }
+  .mrp-note{ font-size:11px; color:var(--ink-soft); margin-top:14px; }
+
+  .not-found{ display:none; }
+  .not-found.show{ display:block; animation:stampIn .32s ease; }
+  .not-found .badge{
+    display:inline-block; border:3px solid var(--ink-soft); color:var(--ink-soft);
+    border-radius:6px; padding:8px 18px; font-family:'Oswald',sans-serif;
+    letter-spacing:.15em; font-size:13px; transform:rotate(-2deg);
+  }
+  .not-found p{ font-size:12px; color:var(--ink-soft); margin-top:12px; max-width:340px; }
+
+  /* ---------- Footer / catalog note ---------- */
+  footer{
+    max-width:520px; width:100%; padding:0 18px; margin-top:8px;
+  }
+  details{
+    border-top:1px solid var(--line);
+    padding-top:14px;
+    font-size:12px; color:var(--ink-soft); line-height:1.6;
+  }
+  summary{ cursor:pointer; color:var(--ink); font-weight:600; letter-spacing:.03em; }
+  code{ background:var(--paper-dim); padding:1px 5px; border-radius:2px; }
+
+  @media (prefers-reduced-motion: reduce){
+    .result-content.show, .not-found.show, .dot.live{ animation:none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="eyebrow">Customer Service · Price Check Kiosk</div>
+  <h1>Price<span>Check</span></h1>
+  <p class="sub">Point the camera at any barcode or QR code on a product to see its Maximum Retail Price instantly.</p>
+</header>
+
+<main>
+
+  <section class="panel scan-panel">
+    <div class="scan-label">
+      <span><span id="statusDot" class="dot"></span><span id="statusText">Scanner idle</span></span>
+      <span id="fmtLabel">Barcode / QR</span>
+    </div>
+
+    <div id="reader"></div>
+
+    <div class="scan-actions">
+      <button id="startBtn">Start scanning</button>
+      <button id="stopBtn" class="secondary" disabled>Stop</button>
+    </div>
+
+    <div class="manual-row">
+      <input id="manualInput" type="text" placeholder="or type a code manually, e.g. 8901030875021" />
+      <button id="manualBtn" class="secondary">Check</button>
+    </div>
+    <p class="hint">Camera scanning needs permission and a secure (https) connection. No product photo or scan is stored — everything happens on this page.</p>
+  </section>
+
+  <section class="panel result-panel">
+    <div id="resultEmpty" class="result-empty">
+      Ready when you are — <b>scan a code</b> or enter one above to see its MRP.
+    </div>
+
+    <div id="resultFound" class="result-content">
+      <div class="product-name" id="prodName">—</div>
+      <div class="product-code" id="prodCode">—</div>
+      <div class="mrp-stamp">
+        <span class="label">MRP incl. of all taxes</span>
+        <span class="amount" id="prodMrp">₹0</span>
+      </div>
+      <div class="mrp-note">This is the current listed Maximum Retail Price for this item.</div>
+    </div>
+
+    <div id="resultNotFound" class="not-found">
+      <div class="badge">Not in catalog</div>
+      <p>We couldn't match code <b id="missingCode"></b> to a product. Please check with a service desk associate — this demo catalog only covers a sample of items.</p>
+    </div>
+  </section>
+
+  <footer>
+    <details>
+      <summary>How this works / connecting a real catalog</summary>
+      <p>This page uses your device camera (via the <code>html5-qrcode</code> library) to read barcodes and QR codes client-side — nothing is uploaded anywhere. Scanned codes are matched against a small demo product list defined in the JavaScript (<code>PRODUCT_DB</code>) further down this file.</p>
+      <p>To show <em>real</em> MRPs, replace the local lookup in the <code>lookupProduct()</code> function with a call to your actual product database or POS API, for example:</p>
+      <p><code>fetch('/api/products/' + code).then(r => r.json())</code></p>
+      <p>That endpoint would typically be served by a small backend (Python/Flask, Node, etc.) that queries your real inventory system. A single static HTML file can't query a private database directly and securely — the lookup call needs a server in between.</p>
+    </details>
+  </footer>
+</main>
+
+<script>
+  // ---------------------------------------------------------------
+  // DEMO PRODUCT DATABASE
+  // Replace this with a real API call in lookupProduct() to go live.
+  // Codes below are example EAN/UPC/QR values for demonstration only.
+  // ---------------------------------------------------------------
+  const PRODUCT_DB = {
+    "8901030875021": { name: "Colgate Strong Teeth 200g", mrp: 105 },
+    "8901063210014": { name: "Parle-G Biscuits 200g",     mrp: 30  },
+    "8901491101377": { name: "Amul Butter 500g",           mrp: 275 },
+    "8902080757232": { name: "Dettol Handwash 200ml",      mrp: 99  },
+    "8901058851724": { name: "Tata Salt 1kg",               mrp: 28  },
+    "8901526006012": { name: "Maggi Noodles 70g",           mrp: 14  },
+    "8901138515105": { name: "Surf Excel 1kg",              mrp: 210 },
+    "DEMO-QR-001":   { name: "Store Loyalty Card",          mrp: 0   }
+  };
+
+  const statusDot = document.getElementById('statusDot');
+  const statusText = document.getElementById('statusText');
+  const startBtn = document.getElementById('startBtn');
+  const stopBtn = document.getElementById('stopBtn');
+  const manualInput = document.getElementById('manualInput');
+  const manualBtn = document.getElementById('manualBtn');
+
+  const resultEmpty = document.getElementById('resultEmpty');
+  const resultFound = document.getElementById('resultFound');
+  const resultNotFound = document.getElementById('resultNotFound');
+  const prodName = document.getElementById('prodName');
+  const prodCode = document.getElementById('prodCode');
+  const prodMrp = document.getElementById('prodMrp');
+  const missingCode = document.getElementById('missingCode');
+
+  let html5QrCode = null;
+  let scanning = false;
+  let lastCode = null;
+  let lastTime = 0;
+
+  function setStatus(live, text){
+    statusDot.classList.toggle('live', live);
+    statusText.textContent = text;
+  }
+
+  function showFound(code, product){
+    resultEmpty.style.display = 'none';
+    resultNotFound.classList.remove('show');
+    prodName.textContent = product.name;
+    prodCode.textContent = 'CODE ' + code;
+    prodMrp.textContent = '₹' + product.mrp.toLocaleString('en-IN');
+    resultFound.classList.remove('show');
+    void resultFound.offsetWidth; // restart animation
+    resultFound.classList.add('show');
+  }
+
+  function showNotFound(code){
+    resultEmpty.style.display = 'none';
+    resultFound.classList.remove('show');
+    missingCode.textContent = code;
+    resultNotFound.classList.remove('show');
+    void resultNotFound.offsetWidth;
+    resultNotFound.classList.add('show');
+  }
+
+  function lookupProduct(code){
+    // --- Swap this block for a real backend call to go live, e.g.:
+    // const res = await fetch('/api/products/' + encodeURIComponent(code));
+    // const product = res.ok ? await res.json() : null;
+    const product = PRODUCT_DB[code] || null;
+
+    if (product) {
+      showFound(code, product);
+    } else {
+      showNotFound(code);
+    }
+  }
+
+  function onScanSuccess(decodedText){
+    const now = Date.now();
+    if (decodedText === lastCode && now - lastTime < 2500) return; // debounce repeats
+    lastCode = decodedText;
+    lastTime = now;
+    lookupProduct(decodedText.trim());
+  }
+
+  async function startScanning(){
+    if (scanning) return;
+    try{
+      html5QrCode = new Html5Qrcode("reader");
+      await html5QrCode.start(
+        { facingMode: "environment" },
+        { fps: 10, qrbox: { width: 240, height: 160 } },
+        onScanSuccess,
+        () => {} // ignore per-frame scan failures
+      );
+      scanning = true;
+      setStatus(true, 'Scanning…');
+      startBtn.disabled = true;
+      stopBtn.disabled = false;
+    }catch(err){
+      setStatus(false, 'Camera unavailable');
+      resultEmpty.style.display = 'block';
+      resultEmpty.innerHTML = 'Could not access the camera (<b>' + (err && err.message ? err.message : 'permission denied') + '</b>). You can still type a code below.';
+    }
+  }
+
+  async function stopScanning(){
+    if (!scanning || !html5QrCode) return;
+    await html5QrCode.stop();
+    html5QrCode.clear();
+    scanning = false;
+    setStatus(false, 'Scanner idle');
+    startBtn.disabled = false;
+    stopBtn.disabled = true;
+  }
+
+  startBtn.addEventListener('click', startScanning);
+  stopBtn.addEventListener('click', stopScanning);
+
+  manualBtn.addEventListener('click', () => {
+    const code = manualInput.value.trim();
+    if (code) lookupProduct(code);
+  });
+  manualInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter'){ manualBtn.click(); }
+  });
+</script>
+
+</body>
+</html>
